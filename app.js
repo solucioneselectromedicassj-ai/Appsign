@@ -618,6 +618,112 @@ $('#cVcard').onclick = e => {
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([v], { type: 'text/vcard' })); a.download = 'appsign-equipo.vcf'; a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 3000);
 };
+
+// ---------- Grabar el video desde la app (guiado paso a paso) ----------
+const RV = { st: 'off', stream: null, mr: null, chunks: [], type: '', facing: 'user', timer: 0, t0: 0, url: '', blob: null, word: '' };
+const RV_MAX = 15000, RV_MIN = 1500;
+function rvVibe(p) { try { if (S.cue && navigator.vibrate) navigator.vibrate(p); } catch (e) { /* ignorar */ } }
+function rvCoach(html, big) { const c = $('#rvCoach'); c.innerHTML = html; c.classList.toggle('big', !!big); c.hidden = !html; }
+function rvButtons(list) {
+  const b = $('#rvBottom'); b.innerHTML = '';
+  list.forEach(([id, txt, cls]) => { const x = document.createElement('button'); x.type = 'button'; x.id = id; x.className = cls; x.textContent = txt; x.onclick = RV_ACT[id]; b.appendChild(x); });
+}
+function rvState(st) {
+  RV.st = st; const v = $('#recView');
+  v.classList.toggle('recording', st === 'count' || st === 'rec'); v.classList.toggle('review', st === 'review');
+  $('#rvBar').hidden = st !== 'rec'; $('#rvFlip').hidden = st === 'review' || st === 'rec' || st === 'count';
+  if (st === 'ready') {
+    rvCoach(`<b class="t">Antes de grabar</b><ol><li>Apoyá el celular o pedile a alguien que lo sostenga.</li><li>Hombros, cara y las dos manos dentro del dibujo.</li><li>Empezá con las manos abajo.</li><li>Hacé la seña 3 veces, bajando las manos entre una y otra.</li></ol>`);
+    rvButtons([['rvGo', '● Grabar', 'go']]);
+  }
+  if (st === 'review') {
+    rvCoach('<b class="t">¿Se ven las dos manos y la cara?</b>Así se va a mandar tu video. Si no se ve bien, grabalo de nuevo.');
+    rvButtons([['rvRedo', 'Grabar de nuevo', 'ghost2'], ['rvUse', 'Usar este video', 'ok2']]);
+  }
+}
+async function rvOpenStream() {
+  if (RV.stream) RV.stream.getTracks().forEach(t => t.stop());
+  RV.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: RV.facing }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+  const got = RV.stream.getVideoTracks()[0].getSettings().facingMode;
+  const vid = $('#rvVideo'); vid.classList.toggle('mirror', got ? got === 'user' : RV.facing === 'user');
+  vid.srcObject = RV.stream; vid.loop = false; vid.removeAttribute('src'); await vid.play().catch(() => {});
+}
+async function rvOpen() {
+  const w = normWord($('#cWord').value), st = wordStatus();
+  if (!w || st.state !== 'ok') { $('#cMsg').textContent = 'Primero elegí la palabra de la lista (arriba) que vas a grabar.'; $('#cWord').scrollIntoView({ behavior: 'smooth', block: 'center' }); $('#cWord').focus(); return; }
+  const canRec = navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder && REC_TYPES.some(t => MediaRecorder.isTypeSupported(t));
+  if (!canRec) { $('#cMsg').textContent = 'Este navegador no puede grabar acá: se abre la cámara del celular.'; $('#cVideoCam').click(); return; }
+  await stopSource();
+  RV.word = w; $('#rvWord').textContent = '«' + w + '»'; $('#recView').hidden = false; document.body.style.overflow = 'hidden';
+  try { await rvOpenStream(); } catch (e) {
+    rvClose(); $('#cMsg').textContent = 'No pude abrir la cámara. Revisá el permiso del navegador, o elegí un video de la galería.'; return;
+  }
+  rvState('ready');
+}
+function rvClose() {
+  clearInterval(RV.timer); RV.timer = 0;
+  if (RV.mr && RV.mr.state !== 'inactive') { RV.mr.onstop = null; try { RV.mr.stop(); } catch (e) { /* ignorar */ } }
+  RV.mr = null;
+  if (RV.stream) { RV.stream.getTracks().forEach(t => t.stop()); RV.stream = null; }
+  const vid = $('#rvVideo'); vid.pause(); vid.srcObject = null; vid.removeAttribute('src');
+  if (RV.url) { URL.revokeObjectURL(RV.url); RV.url = ''; }
+  RV.blob = null; RV.st = 'off'; $('#recView').hidden = true; document.body.style.overflow = '';
+}
+function rvCount() {
+  rvState('count'); rvButtons([]); let n = 3;
+  const tick = () => {
+    if (RV.st !== 'count') return;
+    if (n > 0) { rvCoach(`Manos abajo…<br>${n}`, true); rvVibe(40); n--; setTimeout(tick, 1000); } else rvRecord();
+  };
+  tick();
+}
+function rvRecord() {
+  const type = REC_TYPES.find(t => MediaRecorder.isTypeSupported(t)); RV.type = type; RV.chunks = [];
+  RV.mr = new MediaRecorder(RV.stream, { mimeType: type, videoBitsPerSecond: 2_500_000 });
+  RV.mr.ondataavailable = e => { if (e.data && e.data.size) RV.chunks.push(e.data); };
+  RV.mr.onstop = rvFinished;
+  RV.mr.start(500); RV.t0 = Date.now(); rvState('rec'); rvVibe([60, 40, 60]);
+  rvCoach(`<b class="t">¡Ahora! Hacé la seña «${esc(RV.word)}»</b>3 veces, bajando las manos entre una y otra. <span id="rvTime"></span>`);
+  rvButtons([['rvStop', '■ Parar', 'go']]);
+  RV.timer = setInterval(() => {
+    const ms = Date.now() - RV.t0; $('#rvBar i').style.width = Math.min(100, ms / RV_MAX * 100) + '%';
+    const t = $('#rvTime'); if (t) t.textContent = Math.floor(ms / 1000) + ' s';
+    if (ms >= RV_MAX) rvStopRec();
+  }, 200);
+}
+function rvStopRec() {
+  if (RV.st !== 'rec') return;
+  clearInterval(RV.timer); RV.timer = 0; rvVibe(80);
+  const long = Date.now() - RV.t0;
+  RV.tooShort = long < RV_MIN;
+  try { RV.mr.stop(); } catch (e) { rvFinished(); }
+}
+function rvFinished() {
+  if (RV.tooShort || !RV.chunks.length) { rvState('ready'); rvCoach('<b class="t">Fue muy corto.</b>Tocá «Grabar» y hacé la seña completa, 3 veces.'); return; }
+  RV.blob = new Blob(RV.chunks, { type: RV.type.split(';')[0] });
+  if (RV.url) URL.revokeObjectURL(RV.url); RV.url = URL.createObjectURL(RV.blob);
+  const vid = $('#rvVideo'); vid.srcObject = null; vid.src = RV.url; vid.loop = true; vid.classList.remove('mirror'); vid.play().catch(() => {});
+  rvState('review');
+}
+async function rvRedo() {
+  if (RV.url) { URL.revokeObjectURL(RV.url); RV.url = ''; } RV.blob = null;
+  try { await rvOpenStream(); rvState('ready'); } catch (e) { rvClose(); $('#cMsg').textContent = 'No pude volver a abrir la cámara.'; }
+}
+function rvUse() {
+  if (!RV.blob) return;
+  const ext = RV.type.includes('mp4') ? 'mp4' : 'webm';
+  const f = new File([RV.blob], `appsign-${RV.word.replace(/[^\p{L}\p{N}]+/gu, '_')}.${ext}`, { type: RV.blob.type });
+  rvClose(); pickFile(f);
+  $('#cMsg').textContent = 'Listo, el video quedó cargado. Marcá la casilla de aceptación y tocá «Enviar por WhatsApp».';
+  $('#cConsent').scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+const RV_ACT = { rvGo: rvCount, rvStop: rvStopRec, rvRedo, rvUse };
+$('#cRec').onclick = rvOpen;
+$('#rvClose').onclick = rvClose;
+$('#rvFlip').onclick = async () => { RV.facing = RV.facing === 'user' ? 'environment' : 'user'; try { await rvOpenStream(); } catch (e) { /* queda la cámara anterior */ } };
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && RV.st !== 'off') rvClose(); });
+$('#cVideoCam').onchange = e => { pickFile(e.target.files[0]); e.target.value = ''; };
+
 $('#cSend').onclick = async () => {
   const w = normWord($('#cWord').value);
   if (!C.file || !w || !$('#cConsent').checked) return;

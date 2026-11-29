@@ -66,6 +66,29 @@ section{display:none} section.on{display:block;animation:in .18s ease-out}
 #recTime{position:absolute;top:18px;left:14px;color:#fff;font-size:.8rem;background:var(--bad);padding:2px 9px;border-radius:99px;display:none}
 #stage.recording #recTime{display:block}
 p.note{margin:10px 0;padding:10px 12px;border-radius:12px;background:color-mix(in srgb,var(--acc) 12%,var(--bg));border:1px solid color-mix(in srgb,var(--acc) 40%,var(--line));font-size:.95rem}
+[hidden]{display:none!important}
+#recView{position:fixed;inset:0;z-index:60;background:#000;color:#fff;display:flex;flex-direction:column}
+#rvVideo{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#rvVideo.mirror{transform:scaleX(-1)}
+#rvGuide{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;transition:opacity .3s}
+#rvGuide *{fill:none;stroke:#fff;stroke-width:.5;stroke-dasharray:2 1.5;vector-effect:non-scaling-stroke}
+#rvGuide text{fill:#fff;stroke:none;font:600 3.2px "Atkinson Hyperlegible",system-ui,sans-serif;text-anchor:middle}
+#recView.recording #rvGuide{opacity:.35}
+#recView.review #rvGuide{opacity:0}
+#rvTop{position:relative;z-index:2;display:flex;align-items:center;gap:10px;padding:calc(10px + env(safe-area-inset-top)) 14px 10px;background:linear-gradient(#000b,#0000)}
+#rvWord{flex:1;font-size:1.25rem;font-weight:700;text-shadow:0 1px 3px #000}
+#rvTop button{background:#000a;color:#fff;border:1px solid #fff5;border-radius:50%;width:46px;height:46px;font-size:1.2rem;cursor:pointer}
+#rvCoach{position:relative;z-index:2;margin:auto 14px 0;padding:12px 14px;border-radius:16px;background:#000c;font-size:.95rem;line-height:1.35}
+#rvCoach b.t{display:block;font-size:1.15rem;margin-bottom:4px}
+#rvCoach ol{margin:4px 0 0;padding-left:1.2em}#rvCoach li{margin:2px 0}
+#rvCoach.big{text-align:center;font-size:2.2rem;font-weight:800;padding:18px}
+#rvBar{position:relative;z-index:2;height:6px;margin:10px 14px 0;border-radius:3px;background:#fff3;overflow:hidden}
+#rvBar i{display:block;height:100%;width:0;background:#ff4d4d}
+#rvBottom{position:relative;z-index:2;display:flex;gap:12px;justify-content:center;padding:14px 14px calc(18px + env(safe-area-inset-bottom))}
+#rvBottom button{min-height:56px;font-size:1.1rem;border-radius:16px;padding:0 22px;cursor:pointer;font-weight:700;border:2px solid #fff}
+#rvBottom .go{background:#e53935;color:#fff;border-color:#fff}
+#rvBottom .ok2{background:#2e7d32;color:#fff}
+#rvBottom .ghost2{background:#000a;color:#fff}
 #liveCap{position:absolute;left:8px;right:8px;bottom:44px;text-align:center;pointer-events:none;display:none;z-index:2}
 #liveCap span{display:inline-block;max-width:100%;font-weight:700;font-size:clamp(1.15rem,5.2vw,1.9rem);line-height:1.25;color:#fff;background:#000c;padding:6px 14px;border-radius:12px;text-shadow:0 1px 2px #000;overflow-wrap:anywhere}
 #liveCap.on{display:block}
@@ -314,8 +337,10 @@ a{color:var(--acc)}
       <input type="text" id="cContact" autocomplete="off">
       <p class="note" id="cHands"><b>Las manos:</b> que se vean las <b>dos manos completas</b>. Empezá con las manos abajo, hacé la seña y volvé a bajarlas.</p>
       <div class="row">
-        <label for="cVideo" style="margin:0"><span class="chip" style="cursor:pointer;display:inline-block;padding:11px 14px">🎥 Grabar o elegir video</span></label>
+        <button id="cRec" class="ok big-btn" type="button">🎥 Grabar video ahora</button>
+        <label for="cVideo" style="margin:0"><span class="chip" style="cursor:pointer;display:inline-block;padding:11px 14px">📁 Elegir de la galería</span></label>
         <input id="cVideo" type="file" accept="video/*" style="display:none">
+        <input id="cVideoCam" type="file" accept="video/*" capture="user" style="display:none">
         <label for="cPhoto" style="margin:0"><span class="chip" style="cursor:pointer;display:inline-block;padding:11px 14px">📷 Foto</span></label>
         <input id="cPhoto" type="file" accept="image/*" style="display:none">
       </div>
@@ -461,5 +486,19 @@ a{color:var(--acc)}
 </nav>
 
 <script type="module" src="app.js"></script>
+
+<!-- GRABAR EL VIDEO DESDE LA APP (Colaborar) -->
+<div id="recView" role="dialog" aria-modal="true" aria-label="Grabar tu video" hidden>
+  <video id="rvVideo" playsinline muted></video>
+  <svg id="rvGuide" viewBox="0 0 100 178" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <ellipse cx="50" cy="38" rx="15" ry="18"/><path d="M6 84 Q50 58 94 84"/>
+    <rect x="8" y="92" width="24" height="20" rx="3"/><rect x="68" y="92" width="24" height="20" rx="3"/>
+    <text x="50" y="70">hombros</text><text x="50" y="15">cara</text><text x="20" y="103">mano</text><text x="80" y="103">mano</text>
+  </svg>
+  <div id="rvTop"><div id="rvWord"></div><button id="rvFlip" type="button" aria-label="Cambiar de cámara">⟲</button><button id="rvClose" type="button" aria-label="Cerrar">✕</button></div>
+  <div id="rvCoach" aria-live="polite"></div>
+  <div id="rvBar" hidden><i></i></div>
+  <div id="rvBottom"></div>
+</div>
 </body>
 </html>
