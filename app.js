@@ -580,14 +580,45 @@ function offerSent(w) { lastSentWord = w; const b = $('#cSent'); b.hidden = fals
 $('#cSent').onclick = () => {
   const w = lastSentWord; if (!w) return;
   sent.add(w); saveSent();
+  whoRender(!!whoGet());
   $('#cSent').hidden = true; lastSentWord = '';
   pickFile(null); $('#cWord').value = ''; $('#cConsent').checked = false;
   $('#cMsg').textContent = `¡Gracias! «${w}» salió de tu lista. Si podés, elegí otra palabra.` + ' Recordá que necesitamos varios videos de personas distintas.';
   renderWanted();
 };
 const THANKS_MORE = ' Recordá: necesitamos varios videos de cada palabra, de personas distintas. Si podés, mandá otro.';
+
+// ---------- Datos de quien colabora: se completan solos (zona del celular + lo que recordó la vez anterior) ----------
+const WHO_KEY = 'appsign-colab';
+const ROLE_TXT = { sorda: 'persona sorda', interprete: 'intérprete', docente: 'docente de LSA', aprendiz: 'estudiante de LSA' };
+const TZ_PROV = { San_Juan: 'San Juan', Mendoza: 'Mendoza', Cordoba: 'Córdoba', Tucuman: 'Tucumán', Salta: 'Salta', Jujuy: 'Jujuy', Catamarca: 'Catamarca', La_Rioja: 'La Rioja', San_Luis: 'San Luis', Rio_Gallegos: 'Santa Cruz', Ushuaia: 'Tierra del Fuego' };
+function guessRegion() {   // la zona horaria del celular casi siempre delata la provincia (no se usa GPS ni se pide permiso); en Buenos Aires y otras no alcanza: se deja vacío
+  try { const z = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; return TZ_PROV[z.split('/').pop()] || ''; } catch (e) { return ''; }
+}
+function whoGet() { try { return JSON.parse(localStorage.getItem(WHO_KEY) || 'null'); } catch (e) { return null; } }
+function whoSave() {
+  try {
+    if (!$('#cRemember').checked) { localStorage.removeItem(WHO_KEY); return; }
+    localStorage.setItem(WHO_KEY, JSON.stringify({ name: $('#cContact').value.trim(), region: $('#cRegion').value.trim(), role: $('#cRole').value }));
+  } catch (e) { /* sin storage */ }
+}
+function whoRender(collapsed) {
+  const name = $('#cContact').value.trim(), reg = $('#cRegion').value.trim(), role = $('#cRole').value;
+  const parts = [name, reg, ROLE_TXT[role]].filter(Boolean);
+  const show = collapsed && parts.length;
+  $('#cWho').hidden = !show; $('#cWhoForm').hidden = !!show;
+  $('#cWhoTxt').textContent = 'Tus datos: ' + parts.join(' · ');
+}
+(function whoInit() {
+  const w = whoGet();
+  if (w) { $('#cContact').value = w.name || ''; $('#cRegion').value = w.region || guessRegion(); $('#cRole').value = w.role || ''; }
+  else { $('#cRegion').value = guessRegion(); }
+  whoRender(!!w);
+})();
+$('#cWhoEdit').onclick = () => { whoRender(false); $('#cContact').focus(); };
+
 function collabText(w) {
-  return ['Aporte para Appsign (prototipo)', 'Palabra: ' + w, 'Región: ' + ($('#cRegion').value.trim() || '—'), 'Contacto: ' + ($('#cContact').value.trim() || '—'),
+  return ['Aporte para Appsign (prototipo)', 'Palabra: ' + w, 'Región: ' + ($('#cRegion').value.trim() || '—'), 'Nombre: ' + ($('#cContact').value.trim() || '—'), 'Rol: ' + (ROLE_TXT[$('#cRole').value] || '—'),
     ses && profile ? `ID de colaborador: ${ses.user.id} (${profile.rol}, ${profile.pais})` : '',
     'Acepto que el equipo vea este archivo para validar la seña y usarla solo para el vocabulario. El equipo lo descarga, lo procesa en una computadora y borra este mensaje.'].filter(Boolean).join('\n');
 }
@@ -601,6 +632,7 @@ function collabFile(w) {
 $('#cWa').onclick = async () => {
   const w = normWord($('#cWord').value);
   if (!C.file || !w || !$('#cConsent').checked || !CONFIG.whatsapp) return;
+  whoSave();
   const f = collabFile(w), text = collabText(w);
   $('#cMsg').textContent = '';
   if (navigator.canShare && navigator.canShare({ files: [f] })) {
@@ -727,6 +759,7 @@ $('#cVideoCam').onchange = e => { pickFile(e.target.files[0]); e.target.value = 
 $('#cSend').onclick = async () => {
   const w = normWord($('#cWord').value);
   if (!C.file || !w || !$('#cConsent').checked) return;
+  whoSave();
   const f = collabFile(w);
   const text = collabText(w);
   $('#cMsg').textContent = '';

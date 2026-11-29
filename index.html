@@ -331,10 +331,16 @@ a{color:var(--acc)}
       <label for="cWord">¿Qué palabra o letra es?</label>
       <input type="text" id="cWord" list="wordList" placeholder="ej.: hospital, B, 7, por favor" autocomplete="off">
       <div id="cWordMsg" class="mut" role="status" aria-live="polite"></div>
-      <label for="cRegion">Región o variante (opcional)</label>
-      <input type="text" id="cRegion" placeholder="ej.: San Juan">
-      <label for="cContact">Tu nombre o contacto (opcional, por si necesitamos consultarte)</label>
-      <input type="text" id="cContact" autocomplete="off">
+      <div id="cWho" class="note" hidden><span id="cWhoTxt"></span> <button id="cWhoEdit" class="ghost" type="button">Cambiar</button></div>
+      <div id="cWhoForm">
+        <label for="cContact">Tu nombre (opcional)</label>
+        <input type="text" id="cContact" autocomplete="name" maxlength="60">
+        <label for="cRegion">Zona o provincia (opcional)</label>
+        <input type="text" id="cRegion" placeholder="ej.: San Juan" maxlength="60">
+        <label for="cRole">¿Cómo te presentás? (opcional)</label>
+        <select id="cRole"><option value="">Prefiero no decirlo</option><option value="sorda">Soy una persona sorda</option><option value="interprete">Soy intérprete</option><option value="docente">Soy docente de LSA</option><option value="aprendiz">Estoy aprendiendo</option></select>
+        <label class="chk"><input type="checkbox" id="cRemember" checked> <span>Recordar estos datos en este celular, para no escribirlos de nuevo (no se envían a ningún servidor)</span></label>
+      </div>
       <p class="note" id="cHands"><b>Las manos:</b> que se vean las <b>dos manos completas</b>. Empezá con las manos abajo, hacé la seña y volvé a bajarlas.</p>
       <div class="row">
         <button id="cRec" class="ok big-btn" type="button">🎥 Grabar video ahora</button>
