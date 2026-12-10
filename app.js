@@ -1056,7 +1056,7 @@ function browFlag(t0, t1) {
 
 // ---------- Cuenta: «Ingresar con Google» (Supabase Auth con PKCE; sin librerías de terceros) ----------
 const SB = (CONFIG.supabaseUrl || '').replace(/\/+$/, '');
-const AUTH_OK = !!(SB && CONFIG.supabaseKey);
+const AUTH_OK = !!(SB && CONFIG.supabaseKey && CONFIG.cuentas);   // cuentas con Google: solo si están activadas en config.js
 const SES_KEY = 'appsign-session', PKCE_KEY = 'appsign-pkce', TERMS_VERSION = '2026-11-27';
 let ses = null, profile = null;
 try { ses = JSON.parse(localStorage.getItem(SES_KEY) || 'null'); } catch (e) { /* sin storage */ }

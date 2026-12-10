@@ -7,6 +7,7 @@ export const CONFIG = {
   lengua: 'LSA',     // lengua de señas de este vocabulario (LSA = Argentina). Otros países: LIBRAS, LSM…
   pais: 'AR',        // país (código de 2 letras)
   // Validación comunitaria (Supabase). Son datos PÚBLICOS por diseño (la clave «anon» solo puede sumar votos). NUNCA poner acá la clave de servicio.
-  supabaseUrl: '',   // ej.: 'https://xxxx.supabase.co'
-  supabaseKey: '',   // clave pública «anon»
+  supabaseUrl: 'https://ehlxldyzeqtggdagnhbj.supabase.co',
+  supabaseKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVobHhsZHl6ZXF0Z2dkYWduaGJqIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY5MzgxNjYsImV4cCI6MjExMjUxNDE2Nn0.zXunELittsmW3Nf0L14in71IvHbem31AuGNtG4aYlmI',   // clave pública «anon» (solo puede sumar votos y sugerencias)
+  cuentas: false,    // «Ingresar con Google»: ponelo en true recién cuando esté configurado en Supabase (ver GUIA-CUENTAS-GOOGLE.md)
 };
