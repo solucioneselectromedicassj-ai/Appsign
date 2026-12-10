@@ -353,7 +353,7 @@ a{color:var(--acc)}
       <div id="cPrev"></div>
       <p class="mut">Consejos: filmá de frente, con buena luz y fondo liso, del pecho para arriba (se ven los dos hombros). La cara importa en muchas señas, por eso conviene que se vea. Idealmente 3 repeticiones en el mismo video, de hasta 10 segundos. Para letras y números alcanza con una foto.</p>
       <label class="chk"><input type="checkbox" id="cConsent"> <span>Acepto que el equipo de Appsign vea este archivo para validar la seña y usarla solo para armar el vocabulario del traductor. Si quiero que se borre, puedo pedirlo.</span></label>
-      <p id="cNeedAcct" class="mut" hidden>Para mandar tu video, ingresá con tu cuenta de Google (arriba, en «Tu cuenta»).</p>
+      <div id="cNeedAcct" class="note" hidden>Para mandar tu video, primero ingresá con tu cuenta de Google. Así quedan tus datos cargados y sabemos quién colaboró. <div class="row"><button id="cNeedBtn" class="pri" type="button">Ingresar con Google</button></div></div>
       <p class="note" id="cHours" hidden role="status" aria-live="polite"></p>
       <div class="row"><button id="cWa" class="ok big-btn" disabled hidden>Enviar por WhatsApp</button><button id="cSend" class="ghost big-btn" disabled>Compartir por correo u otra app</button></div>
       <p class="mut" id="cWaHelp" hidden>El video sale <b>ya adjunto</b>, con el mensaje y el consentimiento escritos. Elegí WhatsApp y después el contacto <b>«Appsign (equipo)»</b>. ¿No lo tenés? <a href="#" id="cVcard">Guardá el contacto con un toque</a>.</p>
@@ -370,8 +370,9 @@ a{color:var(--acc)}
     </div>
     <div class="card" id="valCard" hidden>
       <h3>Ayudar a validar señas</h3>
-      <p class="mut">Mirá una seña dibujada con las manos y decí si es correcta para esa palabra. Las señas se aprueban cuando varias personas, entre ellas personas sordas o intérpretes, coinciden. <b>Tu voto es anónimo</b> y no entra solo al vocabulario: el equipo revisa los resultados.</p>
+      <p class="mut">Mirá una seña dibujada con las manos y decí si es correcta para esa palabra. Las señas se aprueban cuando varias personas, entre ellas personas sordas o intérpretes, coinciden. <b>Nadie ve quién votó qué</b>: los resultados se muestran sumados. y no entra solo al vocabulario: el equipo revisa los resultados.</p>
       <p class="mut" id="valCount"></p>
+      <div id="valNeedAcct" class="note" hidden>Para votar, ingresá con tu cuenta de Google. Así cada voto es de una persona y cuenta con su rol. <div class="row"><button id="valNeedBtn" class="pri" type="button">Ir a ingresar</button></div></div>
       <div id="valRole">
         <label for="valRegion">¿De qué zona sos? (opcional)</label>
         <input type="text" id="valRegion" placeholder="ej.: San Juan" autocomplete="off">

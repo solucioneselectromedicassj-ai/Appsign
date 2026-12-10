@@ -39,7 +39,7 @@ async function loadLibrary() {
     if (d.format !== 'appsign-library-v1' || !Array.isArray(d.samples)) throw new Error('formato no reconocido');
     const k = d.scale || 1000;
     lib = d.samples.filter(validSample).map((s, i) => ({ id: i, word: normWord(s.word), feat: prepare(s.frames.map(fr => Float32Array.from(fr, v => v / k))), raw: s.frames.map(fr => fr.map(v => v / k)) })).filter(s => s.word);
-    libMeta = { version: String(d.version || ''), words: new Set(lib.map(s => s.word)).size, validated: d.validated !== false, threshold: Number(d.threshold) > 0 ? Number(d.threshold) : 0 };
+    libMeta = { version: String(d.version || ''), created: String(d.created || ''), words: new Set(lib.map(s => s.word)).size, validated: d.validated !== false, threshold: Number(d.threshold) > 0 ? Number(d.threshold) : 0 };
     phrases = (Array.isArray(d.phrases) ? d.phrases : []).map(p => ({ signs: (p.signs || []).map(normWord).filter(Boolean), text: String(p.text || '').trim() })).filter(p => p.signs.length >= 2 && p.text);
     wanted = (Array.isArray(d.wanted) ? d.wanted : []).map(w => ({ word: normWord(w.word), have: Math.max(0, +w.have || 0), goal: Math.max(1, +w.goal || 5) })).filter(w => w.word);
   } catch (e) { lib = []; phrases = []; wanted = []; libMeta = { version: '', words: 0, validated: true }; console.warn('library.json:', e.message); }
@@ -67,13 +67,16 @@ const SENT_KEY = 'appsign-sent';
 let sent = new Set(), showSent = false, showAll = false;
 try { sent = new Set(JSON.parse(localStorage.getItem(SENT_KEY) || '[]')); } catch (e) { /* sin storage */ }
 const saveSent = () => { try { localStorage.setItem(SENT_KEY, JSON.stringify([...sent])); } catch (e) { /* ignorar */ } };
+// Contador automático: personas que dijeron haber mandado cada palabra (Supabase). Se muestra el MAYOR entre lo ya cargado al vocabulario y lo declarado.
+let auto = new Map();
+const eff = w => Math.max(w.have, auto.get(w.word) || 0);
 function renderWanted() {
   const card = $('#wantedCard'); if (!card) return;
-  const dl = $('#wordList'); if (dl && wanted.length) dl.innerHTML = wanted.filter(w => w.have < w.goal).map(w => `<option value="${esc(w.word)}">`).join('');
+  const dl = $('#wordList'); if (dl && wanted.length) dl.innerHTML = wanted.filter(w => eff(w) < w.goal).map(w => `<option value="${esc(w.word)}">`).join('');
   if ($('#cWord')) collabUpdate();
   card.hidden = !wanted.length;
   // Solo se muestran las palabras que todavía faltan: las que llegaron a la meta, o que esta persona ya mandó, salen de la lista.
-  const open = wanted.filter(w => w.have < w.goal), mine = open.filter(w => sent.has(w.word));
+  const open = wanted.filter(w => eff(w) < w.goal), mine = open.filter(w => sent.has(w.word));
   const pend = showSent ? open : open.filter(w => !sent.has(w.word));
   const left = open.length - mine.length;
   $('#wantedCount').textContent = open.length ? `Faltan videos de ${left} ${left === 1 ? 'palabra' : 'palabras'} (de ${wanted.length}). A medida que se completan, salen de la lista.` : '¡Completamos toda la lista! Gracias a todas las personas que aportaron.';
@@ -84,7 +87,7 @@ function renderWanted() {
   const SHORT = 8, more = pend.length > SHORT, shown = showAll || !more ? pend : pend.slice(0, SHORT);
   $('#wantedList').classList.toggle('all', showAll && more);
   const mb = $('#wantedMore'); mb.hidden = !more; mb.textContent = showAll ? 'Mostrar menos' : `Ver todas (${pend.length})`;
-  $('#wantedList').innerHTML = shown.map(w => `<button class="want ${sent.has(w.word) ? 'done' : ''}" data-w="${esc(w.word)}">${esc(w.word)} <span>${sent.has(w.word) ? '✓ mandada' : w.have + '/' + w.goal}</span></button>`).join('');
+  $('#wantedList').innerHTML = shown.map(w => `<button class="want ${sent.has(w.word) ? 'done' : ''}" data-w="${esc(w.word)}">${esc(w.word)} <span>${sent.has(w.word) ? '✓ mandada' : eff(w) + '/' + w.goal}</span></button>`).join('');
 }
 $('#wantedList').addEventListener('click', e => { const b = e.target.closest('button[data-w]'); if (!b) return; $('#cWord').value = b.dataset.w; collabUpdate(); $('#cWord').scrollIntoView({ behavior: 'smooth', block: 'center' }); });
 
@@ -512,7 +515,7 @@ const C = { file: null, url: '' };
 function wordStatus() {
   const w = normWord($('#cWord').value); if (!w) return { w, state: 'empty' };
   const hit = wanted.find(x => x.word === w);
-  if (hit) return hit.have >= hit.goal ? { w, state: 'full', hit } : { w, state: 'ok', hit };
+  if (hit) return eff(hit) >= hit.goal ? { w, state: 'full', hit } : { w, state: 'ok', hit };
   if (lib.some(s => s.word === w)) return { w, state: 'have' };           // ya está en el vocabulario aprobado
   return wanted.length ? { w, state: 'notwanted' } : { w, state: 'ok' };   // sin lista publicada: se acepta cualquiera (como antes)
 }
@@ -545,7 +548,7 @@ function renderHours() {
 }
 setInterval(() => { if ($('#cHours')) { renderHours(); collabUpdate(); } }, 60000);
 function collabUpdate() {
-  const acctOk = !AUTH_OK || !!(ses && profile);
+  const acctOk = !(AUTH_OK && CONFIG.exigirCuenta !== false) || !!(ses && profile);
   $('#cNeedAcct').hidden = acctOk;
   const st = wordStatus(), m = $('#cWordMsg');
   const txt = { full: `«${st.w}» ya tiene todos los aportes que necesitamos. ¡Gracias! Probá con otra palabra de la lista.`, have: `«${st.w}» ya está en el vocabulario. Probá con una de «Palabras que buscamos».`, notwanted: `«${st.w}» no está en la lista de palabras que buscamos ahora. Podés proponerla en «Sugerencias y errores» (Ajustes).`, ok: st.hit ? `Faltan ${st.hit.goal - st.hit.have} aporte${st.hit.goal - st.hit.have === 1 ? '' : 's'} de «${st.w}». ¡Gracias por sumar!` : '', empty: '' }[st.state];
@@ -580,6 +583,7 @@ function offerSent(w) { lastSentWord = w; const b = $('#cSent'); b.hidden = fals
 $('#cSent').onclick = () => {
   const w = lastSentWord; if (!w) return;
   sent.add(w); saveSent();
+  reportAporte(w);
   whoRender(!!whoGet());
   $('#cSent').hidden = true; lastSentWord = '';
   pickFile(null); $('#cWord').value = ''; $('#cConsent').checked = false;
@@ -597,12 +601,19 @@ function guessRegion() {   // la zona horaria del celular casi siempre delata la
 }
 function whoGet() { try { return JSON.parse(localStorage.getItem(WHO_KEY) || 'null'); } catch (e) { return null; } }
 function whoSave() {
+  if (acctWho()) return;
   try {
     if (!$('#cRemember').checked) { localStorage.removeItem(WHO_KEY); return; }
     localStorage.setItem(WHO_KEY, JSON.stringify({ name: $('#cContact').value.trim(), region: $('#cRegion').value.trim(), role: $('#cRole').value }));
   } catch (e) { /* sin storage */ }
 }
+function acctWho() {   // datos de quien ingresó con Google (nombre y correo de Google; rol y zona de su perfil)
+  try { return ses && profile ? { name: ses.user.name || ses.user.email || '', email: ses.user.email || '', role: profile.rol, region: profile.region || '' } : null; } catch (e) { return null; }
+}
 function whoRender(collapsed) {
+  const A = acctWho();
+  if (A) { $('#cWho').hidden = false; $('#cWhoForm').hidden = true; $('#cWhoEdit').hidden = true; $('#cWhoTxt').textContent = 'Colaborás como ' + [A.name, ROLE_TXT[A.role], A.region].filter(Boolean).join(' · ') + (A.email ? ` (${A.email})` : ''); return; }
+  $('#cWhoEdit').hidden = false;
   const name = $('#cContact').value.trim(), reg = $('#cRegion').value.trim(), role = $('#cRole').value;
   const parts = [name, reg, ROLE_TXT[role]].filter(Boolean);
   const show = collapsed && parts.length;
@@ -618,7 +629,8 @@ function whoRender(collapsed) {
 $('#cWhoEdit').onclick = () => { whoRender(false); $('#cContact').focus(); };
 
 function collabText(w) {
-  return ['Aporte para Appsign (prototipo)', 'Palabra: ' + w, 'Región: ' + ($('#cRegion').value.trim() || '—'), 'Nombre: ' + ($('#cContact').value.trim() || '—'), 'Rol: ' + (ROLE_TXT[$('#cRole').value] || '—'),
+  const A = acctWho();
+  return ['Aporte para Appsign (prototipo)', 'Palabra: ' + w, 'Región: ' + (A ? A.region : $('#cRegion').value.trim() || '—'), 'Nombre: ' + (A ? A.name : $('#cContact').value.trim() || '—'), 'Rol: ' + (ROLE_TXT[A ? A.role : $('#cRole').value] || '—'), A && A.email ? 'Cuenta: ' + A.email : '',
     ses && profile ? `ID de colaborador: ${ses.user.id} (${profile.rol}, ${profile.pais})` : '',
     'Acepto que el equipo vea este archivo para validar la seña y usarla solo para el vocabulario. El equipo lo descarga, lo procesa en una computadora y borra este mensaje.'].filter(Boolean).join('\n');
 }
@@ -1062,7 +1074,7 @@ let ses = null, profile = null;
 try { ses = JSON.parse(localStorage.getItem(SES_KEY) || 'null'); } catch (e) { /* sin storage */ }
 const saveSes = v => { ses = v; try { v ? localStorage.setItem(SES_KEY, JSON.stringify(v)) : localStorage.removeItem(SES_KEY); } catch (e) { /* sin storage */ } };
 const b64url = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-const sesFrom = d => ({ access_token: d.access_token, refresh_token: d.refresh_token, expires_at: Date.now() + ((+d.expires_in || 3600) - 30) * 1000, user: { id: d.user && d.user.id, email: d.user && d.user.email } });
+const sesFrom = d => ({ access_token: d.access_token, refresh_token: d.refresh_token, expires_at: Date.now() + ((+d.expires_in || 3600) - 30) * 1000, user: { id: d.user && d.user.id, email: d.user && d.user.email, name: String((d.user && d.user.user_metadata && (d.user.user_metadata.full_name || d.user.user_metadata.name)) || '').slice(0, 80) } });
 async function authPost(path, body, bearer) {
   const r = await fetch(SB + path, { method: 'POST', headers: { apikey: CONFIG.supabaseKey, Authorization: 'Bearer ' + (bearer || CONFIG.supabaseKey), 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   if (!r.ok) throw new Error('HTTP ' + r.status);
@@ -1103,10 +1115,12 @@ function renderAcct() {
   const out = !ses, form = !!ses && !profile, ok = !!ses && !!profile;
   $('#acctOut').hidden = !out; $('#acctForm').hidden = !form; $('#acctIn').hidden = !ok;
   if (form) $('#acctWho').textContent = ses.user.email || 'tu cuenta';
-  if (ok) $('#acctHello').textContent = `Hola, ${ses.user.email || 'colaborador/a'}. Rol: ${ROLES[profile.rol] || profile.rol} · país ${profile.pais}${profile.region ? ' · ' + profile.region : ''} · ${profile.rol_verificado ? 'verificado ✓' : 'pendiente de verificación por el equipo'}.`;
-  collabUpdate(); renderValidar();
+  if (ok) $('#acctHello').textContent = `Hola, ${ses.user.name || ses.user.email || 'colaborador/a'}. Rol: ${ROLES[profile.rol] || profile.rol} · país ${profile.pais}${profile.region ? ' · ' + profile.region : ''} · ${profile.rol_verificado ? 'verificado ✓' : 'pendiente de verificación por el equipo'}.`;
+  whoRender(!!whoGet()); collabUpdate(); renderValidar();
 }
 $('#acctGoogle').onclick = () => signIn();
+$('#cNeedBtn').onclick = () => signIn();
+$('#valNeedBtn').onclick = () => { showTab('collab'); $('#acctCard').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
 $('#acctSave').onclick = async () => {
   const rol = ($('#acctRol').value || ''), pais = $('#acctPais').value, region = $('#acctRegion').value.trim().slice(0, 60) || null;
   if (!rol) { acctMsg('Elegí cómo te presentás.'); return; }
@@ -1153,8 +1167,10 @@ function renderValidar() {
   clearInterval(candTimer);
   const left = candidates.filter(c => !voter.voted.includes(c.id) && !voter.skipped.includes(c.id)).length;
   $('#valCount').textContent = voter.voted.length ? `Ya validaste ${voter.voted.length} ${voter.voted.length === 1 ? 'seña' : 'señas'}. ¡Gracias!` : 'Todavía no validaste ninguna.';
-  const hasRole = !!(voter.role || profile);
-  $('#valRole').hidden = hasRole; $('#valWork').hidden = !hasRole;
+  const needAcct = AUTH_OK && CONFIG.exigirCuenta !== false && !(ses && profile);
+  $('#valNeedAcct').hidden = !needAcct;
+  const hasRole = !needAcct && !!(voter.role || profile);
+  $('#valRole').hidden = hasRole || needAcct; $('#valWork').hidden = !hasRole;
   if (!hasRole) return;
   curCand = nextCandidate();
   $('#valEmpty').hidden = !!curCand; $('#valBox').hidden = !curCand;
@@ -1183,20 +1199,58 @@ $('#valWrong').onclick = () => { $('#valVarBox').hidden = false; $('#valVar').pl
 $('#valVarSend').onclick = () => castVote($('#valVarSend').dataset.kind || 'distinta');
 $('#valSkip').onclick = () => castVote('skip');
 
+
+// ---------- Contador automático: cada «Ya la mandé» se anota en Supabase (solo palabra, celular y, si quiere, nombre y zona; nunca el video) ----------
+const AP_KEY = 'appsign-aportes-pend';
+const apPend = () => { try { return JSON.parse(localStorage.getItem(AP_KEY) || '[]'); } catch (e) { return []; } };
+const apSave = l => { try { localStorage.setItem(AP_KEY, JSON.stringify(l.slice(-50))); } catch (e) { /* sin storage */ } };
+async function postAporte(body) {
+  const r = await sb('/rest/v1/aportes', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(body) });
+  if (!r.ok && r.status !== 409) throw new Error('HTTP ' + r.status);   // 409 = ya estaba anotado
+}
+async function reportAporte(w) {
+  if (!VOTE_OK) return;
+  const A = acctWho();
+  const body = { lengua: CONFIG.lengua || 'LSA', palabra: w, dispositivo: voter.id, nombre: ((A ? A.name : $('#cContact').value.trim()) || '').slice(0, 80) || null, region: ((A ? A.region : $('#cRegion').value.trim()) || '').slice(0, 60) || null, rol_declarado: (A ? A.role : $('#cRole').value) || null, pais: CONFIG.pais || 'AR' };
+  try { await postAporte(body); loadAuto(); } catch (e) { console.warn('aporte:', e.message); apSave([...apPend(), body]); }
+}
+async function flushAportes() {
+  const l = apPend(); if (!l.length || !VOTE_OK) return; const left = [];
+  for (const b of l) { try { await postAporte(b); } catch (e) { left.push(b); } }
+  apSave(left); if (left.length < l.length) loadAuto();
+}
+async function loadAuto() {
+  if (!VOTE_OK) return;
+  try {
+    const r = await sb('/rest/v1/rpc/conteo_aportes', { method: 'POST', body: JSON.stringify({ p_lengua: CONFIG.lengua || 'LSA', p_desde: null }) });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const rows = await r.json();
+    auto = new Map((Array.isArray(rows) ? rows : []).filter(x => x && typeof x.palabra === 'string').map(x => [normWord(x.palabra), Math.max(0, +x.personas || 0)]));
+    try { localStorage.setItem('appsign-auto', JSON.stringify([...auto])); } catch (e) { /* sin storage */ }
+    renderWanted();
+  } catch (e) { console.warn('conteo:', e.message); }
+}
+try { auto = new Map(JSON.parse(localStorage.getItem('appsign-auto') || '[]')); } catch (e) { auto = new Map(); }
+
 // ---------- Sugerencias y errores ----------
 const fbCheck = () => { $('#fbSend').disabled = $('#fbMsg').value.trim().length < 5; };
 $('#fbMsg').addEventListener('input', fbCheck);
 function fbTechInfo() { return `Appsign ${globalThis.APP_VERSION || '?'} · vocabulario ${libMeta.version || '—'} · ${(navigator.userAgent || '').replace(/\s+/g, ' ').slice(0, 150)} · ${innerWidth}x${innerHeight} · pantalla ${tab}`; }
+function fbDone(msg, txt) {   // confirmación grande y a la vista: cartel + botón «Enviado» + vibración
+  msg.className = 'note'; msg.textContent = txt; msg.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  const b = $('#fbSend'), old = 'Enviar'; b.textContent = '✓ Enviado'; try { if (S.cue && navigator.vibrate) navigator.vibrate([60, 40, 60]); } catch (e) { /* ignorar */ }
+  setTimeout(() => { b.textContent = old; }, 4000);
+}
 $('#fbSend').onclick = async () => {
   const msg = $('#fbMsgOut'), tipo = $('#fbType').value, mensaje = $('#fbMsg').value.trim().slice(0, 2000), contacto = $('#fbContact').value.trim().slice(0, 120) || null, tech = $('#fbTech').checked ? fbTechInfo() : null;
   if (mensaje.length < 5) return;
-  msg.textContent = '';
+  msg.textContent = ''; msg.className = 'mut';
   if (VOTE_OK) {
     try {
       const body = { tipo, mensaje, contacto, pantalla: tab, version: String(globalThis.APP_VERSION || '').slice(0, 40), tecnico: tech && tech.slice(0, 300), lengua: CONFIG.lengua || 'LSA', pais: CONFIG.pais || 'AR', dispositivo: voter.id };
       const r = await sb('/rest/v1/sugerencias', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(body) });
       if (!r.ok) throw new Error('HTTP ' + r.status);
-      $('#fbMsg').value = ''; fbCheck(); msg.textContent = '¡Gracias! Recibimos tu mensaje.'; return;
+      $('#fbMsg').value = ''; fbCheck(); fbDone(msg, '✓ ¡Enviado! Recibimos tu mensaje. Gracias.'); return;
     } catch (e) { msg.textContent = (console.warn('envio:', e.message || e.name), 'No se pudo enviar. Lo intentamos por otro medio.'); }
   }
   // Sin servidor (o si falló): se manda por el menú del celular, el correo o WhatsApp del equipo
@@ -1251,6 +1305,7 @@ function showTab(name) {
   document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === name));
   document.querySelectorAll('main > section').forEach(s => s.classList.toggle('on', s.id === 'tab-' + name));
   if (name === 'collab' || name === 'data') { if (mode) stopSource(); }
+  if (name === 'collab') loadAuto();
   updateUI();
 }
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => showTab(b.dataset.tab));
@@ -1258,8 +1313,9 @@ $('#btnCam').onclick = () => (mode === 'camera' ? stopSource() : startCamera());
 
 // ---------- Inicio ----------
 (async function init() {
-  loadCandidates(); loadSettingsUI(); cvApplySettings(); if (AUTH_OK) finishSignIn().then(loadProfile).then(renderAcct); else renderAcct(); cvRender(); micBtnUI(); camBtnUI(); installUI(); renderSpell(); renderTranscript(); updateUI();
+  loadCandidates(); loadSettingsUI(); cvApplySettings(); if (AUTH_OK) { const back = new URLSearchParams(location.search).has('code'); finishSignIn().then(loadProfile).then(renderAcct).then(() => { if (back && ses) showTab('collab'); }); } else renderAcct(); cvRender(); micBtnUI(); camBtnUI(); installUI(); renderSpell(); renderTranscript(); updateUI();
   await loadLibrary();
+  flushAportes().then(loadAuto);
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
   window.__lsa = { version: globalThis.APP_VERSION, get lib() { return lib; }, get phrases() { return phrases; }, transcript, renderTranscript, get meta() { return libMeta; }, S, rank, prepare, resample };
 })();

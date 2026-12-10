@@ -9,5 +9,6 @@ export const CONFIG = {
   // Validación comunitaria (Supabase). Son datos PÚBLICOS por diseño (la clave «anon» solo puede sumar votos). NUNCA poner acá la clave de servicio.
   supabaseUrl: 'https://ehlxldyzeqtggdagnhbj.supabase.co',
   supabaseKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVobHhsZHl6ZXF0Z2dkYWduaGJqIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY5MzgxNjYsImV4cCI6MjExMjUxNDE2Nn0.zXunELittsmW3Nf0L14in71IvHbem31AuGNtG4aYlmI',   // clave pública «anon» (solo puede sumar votos y sugerencias)
+  exigirCuenta: true, // con las cuentas activas: hace falta ingresar con Google para mandar videos y votar (poné false si querés que sean opcionales)
   cuentas: false,    // «Ingresar con Google»: ponelo en true recién cuando esté configurado en Supabase (ver GUIA-CUENTAS-GOOGLE.md)
 };
